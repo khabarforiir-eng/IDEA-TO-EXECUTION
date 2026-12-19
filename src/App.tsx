@@ -124,14 +124,33 @@ export default function App() {
   }, [dark]);
 
   const refreshProjects = useCallback(async (preferredId?: string) => {
-    if (!auth.currentUser) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser) return;
     setLoadingProjects(true);
     setGlobalError('');
     try {
-      const [prjs, vers] = await Promise.all([
+      let [prjs, vers] = await Promise.all([
         listProjects(),
         listMethodologyVersions(),
       ]);
+
+      const seedKey = `i2e_default_sample_seeded_${currentUser.uid}`;
+      const alreadySeeded =
+        typeof window !== 'undefined' && window.localStorage.getItem(seedKey) === '1';
+
+      if (prjs.length === 0 && !alreadySeeded && !preferredId) {
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(seedKey, '1');
+        }
+        try {
+          const sampleId = await createSampleProject();
+          prjs = await listProjects();
+          preferredId = sampleId;
+        } catch (seedErr) {
+          console.error('Auto-seeding default sample project failed:', seedErr);
+        }
+      }
+
       setProjects(prjs);
       setMethodologyVersions(vers);
       const nextId = preferredId && prjs.some((p) => p.id === preferredId)
