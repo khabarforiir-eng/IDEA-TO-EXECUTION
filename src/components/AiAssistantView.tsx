@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Sparkles, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Sparkles, CheckCircle2, ShieldAlert, Loader2, Server } from 'lucide-react';
 import { AI_LEVELS, I2E_STAGES } from '../data/i2eMethodology';
 import type { ProjectRecord } from '../types/i2e';
 
@@ -28,6 +28,26 @@ export function AiAssistantView({ project, onLogAiAction }: AiAssistantViewProps
   const [disclaimer, setDisclaimer] = useState('');
   const [error, setError] = useState('');
   const [logged, setLogged] = useState(false);
+  const [statusInfo, setStatusInfo] = useState<{
+    configured: boolean;
+    provider: string;
+    model: string;
+  } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/ai/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d) setStatusInfo(d);
+      })
+      .catch(() => {
+        // leave null on transient network errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,10 +56,13 @@ export function AiAssistantView({ project, onLogAiAction }: AiAssistantViewProps
     setError('');
     setResult('');
     setLogged(false);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 70000);
     try {
       const resp = await fetch('/api/ai/assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           mode,
           aiLevel,
@@ -51,13 +74,29 @@ export function AiAssistantView({ project, onLogAiAction }: AiAssistantViewProps
           userPrompt: prompt.trim(),
         }),
       });
-      const data = await resp.json();
+      const raw = await resp.text();
+      let data: { text?: string; disclaimer?: string; error?: string } = {};
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error(
+          resp.ok
+            ? 'پاسخ نامعتبر از سرور هوش مصنوعی دریافت شد.'
+            : `خطای سرور (${resp.status}) در ارتباط با سرویس هوش مصنوعی.`,
+        );
+      }
       if (!resp.ok) throw new Error(data.error || 'خطا در ارتباط با دستیار هوشمند');
+      if (!data.text) throw new Error('پاسخ خالی از سرویس هوش مصنوعی دریافت شد.');
       setResult(data.text);
-      setDisclaimer(data.disclaimer);
+      setDisclaimer(data.disclaimer || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در فراخوانی سرویس AI.');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setError('زمان پاسخ‌گویی دستیار هوشمند به پایان رسید. لطفاً دوباره تلاش کنید.');
+      } else {
+        setError(err instanceof Error ? err.message : 'خطا در فراخوانی سرویس AI.');
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
     }
   };
@@ -104,6 +143,46 @@ export function AiAssistantView({ project, onLogAiAction }: AiAssistantViewProps
                 <p className="mt-0.5 leading-relaxed text-slate-500">{lvl.note}</p>
               </div>
             ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <Server className="h-4 w-4 text-slate-500" />
+            <span>اتصال ارائه‌دهنده هوش مصنوعی</span>
+          </div>
+          <div className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="flex items-center justify-between gap-2">
+              <span>سرویس فعال:</span>
+              <span className="ltr-code font-medium text-slate-900 dark:text-slate-100">
+                {statusInfo?.provider || 'Google Gemini'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>مدل:</span>
+              <span className="ltr-code font-medium text-slate-900 dark:text-slate-100">
+                {statusInfo?.model || 'gemini-helium'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span>وضعیت سرور:</span>
+              <span
+                className={
+                  statusInfo?.configured
+                    ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                    : 'font-medium text-amber-700 dark:text-amber-400'
+                }
+              >
+                {statusInfo === null
+                  ? 'در حال بررسی...'
+                  : statusInfo.configured
+                    ? 'متصل (سمت سرور)'
+                    : 'کلید روی سرور تنظیم نشده'}
+              </span>
+            </div>
+            <p className="border-t border-slate-200 pt-2 leading-6 text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              اتصال هوش مصنوعی از طریق سرور میانی انجام می‌شود و کلیدها در تنظیمات محیطی سرور نگهداری می‌شوند. امکان اتصال به مدل‌های دیگر در همین لایه سرور قابل توسعه است.
+            </p>
           </div>
         </div>
       </div>
@@ -182,7 +261,7 @@ export function AiAssistantView({ project, onLogAiAction }: AiAssistantViewProps
               disabled={loading}
               className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
             >
-              <Sparkles className="h-4 w-4" />
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               {loading ? 'در حال تحلیل...' : 'ارسال به دستیار هوشمند'}
             </button>
           </div>

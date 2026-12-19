@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FileText,
+  Loader2,
   Search,
   Sparkles,
   Check,
@@ -57,6 +58,12 @@ export function DocumentsView({
   const [stageFilter, setStageFilter] = useState<number>(0);
   const [onlyLite, setOnlyLite] = useState(project.executionLevel === 'lite');
   const [selectedDocKey, setSelectedDocKey] = useState<string>(initialDocKey || 'DOC-001');
+
+  useEffect(() => {
+    if (initialDocKey) {
+      setSelectedDocKey(initialDocKey);
+    }
+  }, [initialDocKey]);
 
   const tpl = getDocTemplate(selectedDocKey) ?? I2E_DOCUMENTS[0];
   const savedMap = useMemo(
@@ -281,10 +288,13 @@ function DocumentEditorPanel({
     setAiLoading(true);
     setError('');
     setMessage('');
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 70000);
     try {
       const resp = await fetch('/api/ai/assist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           mode: 'draft_document',
           aiLevel: 'AI-1',
@@ -295,19 +305,35 @@ function DocumentEditorPanel({
           docTitle: `${template.titleFa} (${template.titleEn})`,
           docSections: template.sections,
           context: `بیان مسئله: ${project.problemStatement || 'ثبت نشده'}\nخلاصه: ${project.summary || 'ثبت نشده'}\nبودجه مبنا: ${project.budgetBaseline}`,
-          userPrompt: `لطفاً پیش‌نویس استاندارد و مستند سند «${template.titleFa}» را برای این پروژه تهیه کن. واقعیت، فرضیه و پیشنهاد را از هم تفکیک کن و برای داده‌های ناموجود علامت [نیازمند داده واقعی] بگذار.`,
+          userPrompt: `لطفاً پیش‌نویس استاندارد و مختصر سند «${template.titleFa}» را برای این پروژه تهیه کن. واقعیت، فرضیه و پیشنهاد را از هم تفکیک کن و برای داده‌های ناموجود علامت [نیازمند داده واقعی] بگذار.`,
         }),
       });
-      const data = await resp.json();
+      const raw = await resp.text();
+      let data: { text?: string; error?: string; model?: string } = {};
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error(
+          resp.ok
+            ? 'پاسخ نامعتبر از سرور هوش مصنوعی دریافت شد.'
+            : `خطای سرور (${resp.status}) در ارتباط با سرویس هوش مصنوعی.`,
+        );
+      }
       if (!resp.ok) throw new Error(data.error || 'خطا در دریافت پیش‌نویس هوشمند');
+      if (!data.text) throw new Error('متن پیش‌نویس از سرویس هوش مصنوعی خالی بازگشت.');
       setContent(data.text);
       setAiGenerated(true);
       setAiVerified(false);
       setStatus('Draft');
       setMessage('پیش‌نویس هوشمند (AI-1) تولید شد. لطفاً پیش از تصویب آن را بازبینی و تیک تأیید انسانی را فعال کنید.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'خطا در ارتباط با دستیار هوشمند.');
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setError('زمان پاسخ‌گویی دستیار هوشمند به پایان رسید. لطفاً دوباره تلاش کنید.');
+      } else {
+        setError(err instanceof Error ? err.message : 'خطا در ارتباط با دستیار هوشمند.');
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setAiLoading(false);
     }
   };
@@ -347,7 +373,7 @@ function DocumentEditorPanel({
             onClick={handleDraftWithAi}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             {aiLoading ? 'در حال نگارش...' : 'پیش‌نویس هوشمند (AI-1)'}
           </button>
           <button

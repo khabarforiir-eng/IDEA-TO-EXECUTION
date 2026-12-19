@@ -642,7 +642,8 @@ export async function createSampleProject(): Promise<string> {
       { code: 'WBS-4.1', title: 'تحویل نهایی، آموزش و ارزیابی KPIها', owner: 'مدیر پروژه', days: 15, pred: 'WBS-3.3', base: 110000000, act: 0, prog: 0, cp: true, st: 'planned', del: 'گواهی پذیرش DOC-073 و گزارش خاتمه', ac: 'امضای رسمی حامی پروژه' },
     ];
     for (const w of sampleWbs) {
-      batch.set(doc(db, 'projects', id, 'wbsItems', w.code), {
+      const wbsDocId = w.code.replace(/[^a-zA-Z0-9_-]/g, '_');
+      batch.set(doc(db, 'projects', id, 'wbsItems', wbsDocId), {
         ownerId: uid,
         projectId: id,
         wbsCode: w.code,
@@ -1024,6 +1025,11 @@ export async function createSampleProject(): Promise<string> {
 
     return id;
   } catch (error) {
+    try {
+      await deleteDoc(doc(db, 'projects', id));
+    } catch {
+      // ignore cleanup failure
+    }
     handleFirestoreError(error, OperationType.WRITE, `projects/${id}`);
   }
 }

@@ -227,8 +227,34 @@ export function OverviewView({
     ? bundle.risks.filter((r) => r.status !== 'closed' && r.score >= 12).length
     : 0;
 
+  const isEmptyLegacySample =
+    Boolean(activeProject) &&
+    activeProject?.code === 'I2E-PRJ-101' &&
+    Boolean(bundle) &&
+    bundle!.documents.length === 0 &&
+    bundle!.gates.length === 0 &&
+    bundle!.activities.length === 0;
+
   return (
     <div className="space-y-8">
+      {isEmptyLegacySample && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200">
+          <div>
+            <div className="font-bold">داده‌های جزئی این پروژه نمونه به‌دلیل خطای قبلی شناسه WBS کامل ثبت نشده بود.</div>
+            <p className="mt-1 text-xs opacity-90">
+              این خطا برطرف شده است. با کلیک روی دکمه روبه‌رو، پروژه نمونه جدید با ۲۲ سند، دروازه‌های G0–G5، ریسک، WBS، تغییرات، ردیابی، KPI و درس‌آموخته‌ها بارگذاری می‌شود.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={creatingSample}
+            onClick={onCreateSample}
+            className="shrink-0 rounded-lg bg-amber-900 px-4 py-2 text-xs font-medium text-white hover:bg-amber-800 disabled:opacity-50 dark:bg-amber-200 dark:text-amber-950 dark:hover:bg-amber-100"
+          >
+            {creatingSample ? 'در حال بارگذاری...' : 'بارگذاری پروژه نمونه کامل جدید'}
+          </button>
+        </div>
+      )}
       {/* Portfolio-wide KPI Summary Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">

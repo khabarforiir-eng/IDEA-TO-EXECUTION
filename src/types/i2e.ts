@@ -341,6 +341,7 @@ export interface MethodologyVersionRecord {
 }
 
 export type WorkspaceSection =
+  | 'guided'
   | 'overview'
   | 'lifecycle'
   | 'documents'

@@ -3,6 +3,8 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import {
   Activity,
   BookOpen,
+  ChevronDown,
+  Compass,
   FileText,
   GanttChartSquare,
   GitBranch,
@@ -69,18 +71,25 @@ import { GovernanceView } from './components/GovernanceView';
 import { MonitoringView } from './components/MonitoringView';
 import { AiAssistantView } from './components/AiAssistantView';
 import { MethodologyView } from './components/MethodologyView';
+import { GuidedFlowView } from './components/GuidedFlowView';
 
-const NAV_ITEMS: { id: WorkspaceSection; label: string; icon: typeof LayoutDashboard; needsProject: boolean }[] = [
+const PRIMARY_NAV: { id: WorkspaceSection; label: string; icon: typeof LayoutDashboard; needsProject: boolean }[] = [
+  { id: 'guided', label: 'مسیر گام‌به‌گام هوشمند', icon: Compass, needsProject: true },
   { id: 'overview', label: 'داشبورد و سبد پروژه‌ها', icon: LayoutDashboard, needsProject: false },
-  { id: 'lifecycle', label: 'چرخه عمر ۱۰ مرحله‌ای', icon: Layers, needsProject: true },
+];
+
+const ADVANCED_NAV: { id: WorkspaceSection; label: string; icon: typeof LayoutDashboard; needsProject: boolean }[] = [
+  { id: 'lifecycle', label: 'جزئیات ۱۰ مرحله و فرضیات', icon: Layers, needsProject: true },
   { id: 'documents', label: 'مرکز ۸۰ سند استاندارد', icon: FileText, needsProject: true },
   { id: 'gates', label: 'دروازه‌های G0 تا G7', icon: ShieldCheck, needsProject: true },
   { id: 'planning', label: 'WBS و زمان‌بندی', icon: GanttChartSquare, needsProject: true },
   { id: 'governance', label: 'ریسک، تغییر و ردیابی', icon: GitBranch, needsProject: true },
   { id: 'monitoring', label: 'پایش، EVM و KPIها', icon: Activity, needsProject: true },
-  { id: 'ai', label: 'دستیار هوشمند کنترل‌شده', icon: Sparkles, needsProject: true },
+  { id: 'ai', label: 'دستیار تحلیلی آزاد AI', icon: Sparkles, needsProject: true },
   { id: 'methodology', label: 'نسخه‌بندی متدولوژی', icon: BookOpen, needsProject: false },
 ];
+
+const ALL_NAV_ITEMS = [...PRIMARY_NAV, ...ADVANCED_NAV];
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -88,9 +97,11 @@ export default function App() {
   const [dark, setDark] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [section, setSection] = useState<WorkspaceSection>('overview');
+  const [section, setSection] = useState<WorkspaceSection>('guided');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [selectedStage, setSelectedStage] = useState(1);
   const [initialDocKey, setInitialDocKey] = useState<string | null>(null);
+  const [autoRunToken, setAutoRunToken] = useState(0);
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -134,7 +145,7 @@ export default function App() {
         listMethodologyVersions(),
       ]);
 
-      const seedKey = `i2e_default_sample_seeded_${currentUser.uid}`;
+      const seedKey = `i2e_default_sample_seeded_v2_${currentUser.uid}`;
       const alreadySeeded =
         typeof window !== 'undefined' && window.localStorage.getItem(seedKey) === '1';
 
@@ -147,7 +158,11 @@ export default function App() {
           prjs = await listProjects();
           preferredId = sampleId;
         } catch (seedErr) {
-          console.error('Auto-seeding default sample project failed:', seedErr);
+          setGlobalError(
+            seedErr instanceof Error
+              ? `خطا در ایجاد خودکار پروژه نمونه: ${seedErr.message}`
+              : 'خطا در ایجاد خودکار پروژه نمونه.',
+          );
         }
       }
 
@@ -217,11 +232,30 @@ export default function App() {
     setMobileMenuOpen(false);
   };
 
-  const handleCreateProject = async (data: Parameters<typeof createProject>[0]) => {
+  const handleCreateProject = async (
+    data: Parameters<typeof createProject>[0],
+    autoStartAi = false,
+  ) => {
     const newId = await createProject(data);
     await refreshProjects(newId);
     setSelectedStage(1);
-    setSection('lifecycle');
+    setSection('guided');
+    if (autoStartAi) {
+      setAutoRunToken((t) => t + 1);
+    }
+  };
+
+  const handleAdvanceStage = async (nextStageNumber: number, completedStageNumber: number) => {
+    if (!activeProject) return;
+    const nextStage = Math.max(activeProject.currentStageNumber, nextStageNumber);
+    const minStageProgress = Math.round((completedStageNumber / 10) * 100);
+    const nextProgress = Math.min(100, Math.max(activeProject.progressPercent, minStageProgress));
+    await updateProject(activeProject.id, {
+      currentStageNumber: nextStage,
+      progressPercent: nextProgress,
+      status: completedStageNumber >= 10 ? 'completed' : activeProject.status,
+    });
+    await refreshProjects(activeProject.id);
   };
 
   const handleCreateSample = async () => {
@@ -454,7 +488,7 @@ export default function App() {
     );
   }
 
-  const activeNavLabel = NAV_ITEMS.find((n) => n.id === section)?.label || '';
+  const activeNavLabel = ALL_NAV_ITEMS.find((n) => n.id === section)?.label || '';
 
   return (
     <ErrorBoundary>
@@ -462,33 +496,46 @@ export default function App() {
         {/* Desktop Sidebar (RTL Right Side) */}
         <aside className="hidden w-64 shrink-0 flex-col border-l border-slate-200 bg-white lg:flex dark:border-slate-800 dark:bg-slate-900">
           <div className="flex h-16 items-center border-b border-slate-200 px-5 dark:border-slate-800">
-            <span className="text-base font-bold tracking-tight">سامانه جامع I2E</span>
+            <span className="text-base font-bold tracking-tight">سامانه هوشمند I2E</span>
           </div>
 
-          <div className="border-b border-slate-200 p-4 dark:border-slate-800">
-            <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
-              پروژه فعال
-            </label>
-            <select
-              value={activeProjectId || ''}
-              onChange={(e) => setActiveProjectId(e.target.value || null)}
-              disabled={projects.length === 0}
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          <div className="border-b border-slate-200 p-4 dark:border-slate-800 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setNewModalOpen(true)}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
-              {projects.length === 0 ? (
-                <option value="">پروژه‌ای ثبت نشده</option>
-              ) : (
-                projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                  </option>
-                ))
-              )}
-            </select>
+              <Sparkles className="h-3.5 w-3.5" />
+              شروع با ایده جدید
+            </button>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                پروژه فعال
+              </label>
+              <select
+                value={activeProjectId || ''}
+                onChange={(e) => setActiveProjectId(e.target.value || null)}
+                disabled={projects.length === 0}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              >
+                {projects.length === 0 ? (
+                  <option value="">پروژه‌ای ثبت نشده</option>
+                ) : (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
           </div>
 
-          <nav className="flex-1 space-y-1 p-3">
-            {NAV_ITEMS.map((item) => {
+          <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+            <div className="px-2 pb-1 text-[10px] font-medium text-slate-400">
+              مسیر ساده و اصلی
+            </div>
+            {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
               const disabled = item.needsProject && !activeProject;
               const active = section === item.id;
@@ -501,7 +548,7 @@ export default function App() {
                   className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-right text-xs font-medium transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
                     active
                       ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -509,6 +556,44 @@ export default function App() {
                 </button>
               );
             })}
+
+            <div className="pt-4">
+              <button
+                type="button"
+                onClick={() => setAdvancedOpen((o) => !o)}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <span>ابزارهای تخصصی و کامل</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {advancedOpen && (
+                <div className="mt-1 space-y-0.5 pr-1">
+                  {ADVANCED_NAV.map((item) => {
+                    const Icon = item.icon;
+                    const disabled = item.needsProject && !activeProject;
+                    const active = section === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => handleNavigate(item.id)}
+                        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-right text-xs font-medium transition-colors whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${
+                          active
+                            ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </nav>
 
           <div className="border-t border-slate-200 p-4 dark:border-slate-800">
@@ -545,8 +630,8 @@ export default function App() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <nav className="mt-3 flex-1 space-y-1">
-                {NAV_ITEMS.map((item) => {
+              <nav className="mt-3 flex-1 space-y-1 overflow-y-auto">
+                {ALL_NAV_ITEMS.map((item) => {
                   const Icon = item.icon;
                   const disabled = item.needsProject && !activeProject;
                   return (
@@ -626,16 +711,27 @@ export default function App() {
               <div className="py-16 text-center text-sm text-slate-500">
                 در حال بارگذاری پروژه‌ها از پایگاه‌داده...
               </div>
-            ) : section === 'overview' ? (
+            ) : section === 'overview' || (section === 'guided' && projects.length === 0) ? (
               <OverviewView
                 projects={projects}
                 activeProject={activeProject}
                 bundle={bundle}
-                onSelectProject={(id) => setActiveProjectId(id)}
+                onSelectProject={(id) => {
+                  setActiveProjectId(id);
+                  const found = projects.find((p) => p.id === id);
+                  if (found) setSelectedStage(found.currentStageNumber);
+                }}
                 onOpenNewModal={() => setNewModalOpen(true)}
                 onCreateSample={handleCreateSample}
                 onDeleteProject={handleDeleteProject}
-                onNavigate={handleNavigate}
+                onNavigate={(next, stage) => {
+                  if (next === 'lifecycle') {
+                    setSection('guided');
+                  } else {
+                    handleNavigate(next, stage);
+                  }
+                  if (stage) setSelectedStage(stage);
+                }}
                 creatingSample={creatingSample}
               />
             ) : section === 'methodology' ? (
@@ -650,6 +746,25 @@ export default function App() {
               <div className="py-16 text-center text-sm text-slate-500">
                 {loadingBundle ? 'در حال بارگذاری داده‌های پروژه...' : 'لطفاً یک پروژه انتخاب کنید.'}
               </div>
+            ) : section === 'guided' ? (
+              <GuidedFlowView
+                project={activeProject}
+                bundle={bundle}
+                selectedStage={selectedStage}
+                onSelectStage={setSelectedStage}
+                autoRunToken={autoRunToken}
+                onClearAutoRun={() => setAutoRunToken(0)}
+                onSaveDocument={handleSaveDocument}
+                onAdvanceStage={handleAdvanceStage}
+                onOpenAdvanced={(next, stage, docKey) => {
+                  if (stage) setSelectedStage(stage);
+                  if (docKey) setInitialDocKey(docKey);
+                  if (ADVANCED_NAV.some((a) => a.id === next)) {
+                    setAdvancedOpen(true);
+                  }
+                  setSection(next);
+                }}
+              />
             ) : section === 'lifecycle' ? (
               <LifecycleView
                 project={activeProject}
