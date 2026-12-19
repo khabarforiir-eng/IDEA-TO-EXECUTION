@@ -1,0 +1,390 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "PII-isolated private profile record for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "organization": { "type": "string", "maxLength": 150 },
+        "defaultRole": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "MethodologyVersion": {
+      "title": "MethodologyVersion",
+      "description": "Configurable custom methodology version cloned from I2E-MTH-001 v1.0.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "baseVersion": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["draft", "active", "archived"] },
+        "requireStrictGates": { "type": "boolean" },
+        "aiMaxLevel": { "type": "string", "enum": ["AI-1", "AI-2", "AI-3"] },
+        "customNotes": { "type": "string", "maxLength": 3000 },
+        "stageOverrides": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "versionCode", "title", "status", "requireStrictGates", "aiMaxLevel", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Primary I2E idea/project lifecycle record bound to an immutable methodology version.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "projectType": { "type": "string", "enum": ["tech", "cultural", "research", "civil", "business", "education", "social", "event"] },
+        "executionLevel": { "type": "string", "enum": ["lite", "standard", "enterprise"] },
+        "methodologyVersionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "methodologyVersionLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "currentStageNumber": { "type": "integer" },
+        "status": { "type": "string", "enum": ["idea_draft", "active", "on_hold", "killed", "completed", "closed"] },
+        "problemStatement": { "type": "string", "maxLength": 4000 },
+        "sponsorName": { "type": "string", "maxLength": 120 },
+        "projectManagerName": { "type": "string", "maxLength": 120 },
+        "budgetBaseline": { "type": "number" },
+        "actualCost": { "type": "number" },
+        "plannedValue": { "type": "number" },
+        "earnedValue": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "completedActivityCount": { "type": "integer" },
+        "approvedDocCount": { "type": "integer" },
+        "approvedGates": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "title", "projectType", "executionLevel", "methodologyVersionId", "currentStageNumber", "status", "budgetBaseline", "actualCost", "plannedValue", "earnedValue", "progressPercent", "completedActivityCount", "approvedDocCount", "approvedGates", "createdAt", "updatedAt"]
+    },
+    "ProjectDocument": {
+      "title": "ProjectDocument",
+      "description": "One of the 80 standard I2E documents (DOC-001..DOC-080) with lifecycle versioning.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "docKey": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "documentCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "stageNumber": { "type": "integer" },
+        "family": { "type": "string", "enum": ["research", "design", "project", "control"] },
+        "docLevel": { "type": "string", "enum": ["L1", "L2", "L3", "L4", "L5"] },
+        "version": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "status": { "type": "string", "enum": ["Draft", "Under Review", "Approved", "Rejected", "Superseded", "Archived"] },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "approverName": { "type": "string", "maxLength": 120 },
+        "content": { "type": "string", "maxLength": 15000 },
+        "revisionNote": { "type": "string", "maxLength": 1000 },
+        "aiGenerated": { "type": "boolean" },
+        "aiVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "docKey", "documentCode", "title", "stageNumber", "family", "docLevel", "version", "status", "content", "aiGenerated", "aiVerified", "createdAt", "updatedAt"]
+    },
+    "ActivityState": {
+      "title": "ActivityState",
+      "description": "Execution state of an operational activity inside a stage (e.g. I2E-01-A01).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stageNumber": { "type": "integer" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "skipped"] },
+        "assignee": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "stageNumber", "code", "status", "updatedAt"]
+    },
+    "GateDecision": {
+      "title": "GateDecision",
+      "description": "Decision record for G0 through G7 and Closure.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gateCode": { "type": "string", "enum": ["G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "CLOSURE"] },
+        "decision": { "type": "string", "enum": ["pending", "go", "revise", "hold", "kill"] },
+        "decidedBy": { "type": "string", "maxLength": 120 },
+        "rationale": { "type": "string", "maxLength": 3000 },
+        "criteriaChecked": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "gateCode", "decision", "criteriaChecked", "updatedAt"]
+    },
+    "RiskItem": {
+      "title": "RiskItem",
+      "description": "Cross-functional Risk Register record using Probability x Impact (1..25).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "riskCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 80 },
+        "probability": { "type": "integer" },
+        "impact": { "type": "integer" },
+        "score": { "type": "integer" },
+        "owner": { "type": "string", "maxLength": 120 },
+        "response": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "mitigating", "closed", "accepted"] },
+        "residualRisk": { "type": "integer" },
+        "stageNumber": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "riskCode", "description", "category", "probability", "impact", "score", "status", "residualRisk", "stageNumber", "createdAt", "updatedAt"]
+    },
+    "WbsItem": {
+      "title": "WbsItem",
+      "description": "Deliverable-oriented Work Breakdown Structure item with schedule and cost baselines.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "wbsCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "owner": { "type": "string", "maxLength": 120 },
+        "durationDays": { "type": "integer" },
+        "predecessors": { "type": "string", "maxLength": 120 },
+        "costBaseline": { "type": "number" },
+        "actualCost": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "deliverable": { "type": "string", "maxLength": 300 },
+        "acceptanceCriteria": { "type": "string", "maxLength": 500 },
+        "isCriticalPath": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["planned", "in_progress", "review", "done"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "wbsCode", "title", "durationDays", "costBaseline", "actualCost", "progressPercent", "isCriticalPath", "status", "createdAt", "updatedAt"]
+    },
+    "ChangeRequest": {
+      "title": "ChangeRequest",
+      "description": "Formal Change Control record capturing scope, schedule, budget, quality and risk impacts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "crCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "justification": { "type": "string", "maxLength": 1500 },
+        "impactScope": { "type": "string", "maxLength": 500 },
+        "impactTime": { "type": "string", "maxLength": 300 },
+        "impactBudget": { "type": "string", "maxLength": 300 },
+        "impactQuality": { "type": "string", "maxLength": 300 },
+        "impactRisk": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "approved", "rejected", "implemented"] },
+        "requestedBy": { "type": "string", "maxLength": 120 },
+        "approverName": { "type": "string", "maxLength": 120 },
+        "decisionNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "crCode", "title", "justification", "status", "createdAt", "updatedAt"]
+    },
+    "Stakeholder": {
+      "title": "Stakeholder",
+      "description": "Stakeholder Register & Power/Interest + RACI record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "organization": { "type": "string", "maxLength": 120 },
+        "power": { "type": "integer" },
+        "interest": { "type": "integer" },
+        "engagement": { "type": "string", "enum": ["unaware", "resistant", "neutral", "supportive", "leading"] },
+        "communicationChannel": { "type": "string", "maxLength": 160 },
+        "raciDefault": { "type": "string", "enum": ["R", "A", "C", "I"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "name", "power", "interest", "engagement", "raciDefault", "createdAt", "updatedAt"]
+    },
+    "TraceabilityLink": {
+      "title": "TraceabilityLink",
+      "description": "Bidirectional traceability chain from Need/REQ to OBJ, FR, WBS, DEL, AC, and KPI.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reqCode": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "reqTitle": { "type": "string", "maxLength": 300 },
+        "objCode": { "type": "string", "maxLength": 32 },
+        "objTitle": { "type": "string", "maxLength": 300 },
+        "frCode": { "type": "string", "maxLength": 32 },
+        "frTitle": { "type": "string", "maxLength": 300 },
+        "wbsCode": { "type": "string", "maxLength": 32 },
+        "delCode": { "type": "string", "maxLength": 32 },
+        "delTitle": { "type": "string", "maxLength": 300 },
+        "acCode": { "type": "string", "maxLength": 32 },
+        "acText": { "type": "string", "maxLength": 400 },
+        "kpiCode": { "type": "string", "maxLength": 32 },
+        "kpiName": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["linked", "in_progress", "verified", "at_risk"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "reqCode", "reqTitle", "status", "createdAt", "updatedAt"]
+    },
+    "KpiRecord": {
+      "title": "KpiRecord",
+      "description": "KPI record with all 10 required fields from Chapter 6.3.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kpiCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "definition": { "type": "string", "maxLength": 600 },
+        "formula": { "type": "string", "maxLength": 300 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "baseline": { "type": "number" },
+        "target": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "period": { "type": "string", "maxLength": 80 },
+        "dataSource": { "type": "string", "maxLength": 160 },
+        "owner": { "type": "string", "maxLength": 120 },
+        "level": { "type": "string", "enum": ["process", "project"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "kpiCode", "name", "unit", "baseline", "target", "currentValue", "level", "createdAt", "updatedAt"]
+    },
+    "HypothesisItem": {
+      "title": "HypothesisItem",
+      "description": "Validation hypothesis card for Stage I2E-03.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hypCode": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "statement": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "importance": { "type": "string", "maxLength": 400 },
+        "testMethod": { "type": "string", "maxLength": 400 },
+        "requiredData": { "type": "string", "maxLength": 400 },
+        "successCriterion": { "type": "string", "maxLength": 400 },
+        "actualResult": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["untested", "testing", "validated", "invalidated"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "hypCode", "statement", "status", "createdAt", "updatedAt"]
+    },
+    "LessonLearned": {
+      "title": "LessonLearned",
+      "description": "Closure & Post-Implementation lessons learned record for Stage I2E-10.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "stageNumber": { "type": "integer" },
+        "category": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "recommendation": { "type": "string", "maxLength": 1000 },
+        "owner": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "code", "stageNumber", "description", "recommendation", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail for decisions, document approvals, and AI usage (Chapter 7.3 & 10.3).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 80 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "isAiAction": { "type": "boolean" },
+        "aiLevel": { "type": "string", "enum": ["NONE", "AI-1", "AI-2", "AI-3"] },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "humanApproved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "action", "entityType", "isAiAction", "aiLevel", "summary", "humanApproved", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private PII profile isolated per authenticated user."
+    },
+    "/methodologyVersions/{versionId}": {
+      "schema": { "$ref": "MethodologyVersion" },
+      "description": "User-owned custom versions of the I2E methodology."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "Project" },
+      "description": "Top-level I2E project lifecycle records owned by the user."
+    },
+    "/projects/{projectId}/documents/{docId}": {
+      "schema": { "$ref": "ProjectDocument" },
+      "description": "Standard DOC-001..DOC-080 project document instances."
+    },
+    "/projects/{projectId}/activities/{activityId}": {
+      "schema": { "$ref": "ActivityState" },
+      "description": "Per-stage activity checklist completion states."
+    },
+    "/projects/{projectId}/gates/{gateId}": {
+      "schema": { "$ref": "GateDecision" },
+      "description": "Formal Gate G0..G7 and CLOSURE decision records."
+    },
+    "/projects/{projectId}/risks/{riskId}": {
+      "schema": { "$ref": "RiskItem" },
+      "description": "Cross-functional Risk Register entries."
+    },
+    "/projects/{projectId}/wbsItems/{itemId}": {
+      "schema": { "$ref": "WbsItem" },
+      "description": "Work Breakdown Structure and schedule/cost baseline items."
+    },
+    "/projects/{projectId}/changeRequests/{crId}": {
+      "schema": { "$ref": "ChangeRequest" },
+      "description": "Change Management requests and impact assessments."
+    },
+    "/projects/{projectId}/stakeholders/{shId}": {
+      "schema": { "$ref": "Stakeholder" },
+      "description": "Stakeholder Register, Power/Interest, and RACI roles."
+    },
+    "/projects/{projectId}/traceability/{nodeId}": {
+      "schema": { "$ref": "TraceabilityLink" },
+      "description": "Bidirectional requirements traceability matrix entries."
+    },
+    "/projects/{projectId}/kpis/{kpiId}": {
+      "schema": { "$ref": "KpiRecord" },
+      "description": "Process and project KPI definitions and measurements."
+    },
+    "/projects/{projectId}/hypotheses/{hypId}": {
+      "schema": { "$ref": "HypothesisItem" },
+      "description": "Stage 3 Idea Validation hypotheses and test outcomes."
+    },
+    "/projects/{projectId}/lessons/{lessonId}": {
+      "schema": { "$ref": "LessonLearned" },
+      "description": "Stage 10 lessons learned register."
+    },
+    "/projects/{projectId}/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable append-only audit trail including AI governance logs."
+    }
+  }
+}

@@ -1,0 +1,781 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net (Phase 4 Pillar 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives (Phase 3) ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'khabarfori.ir@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isProjectOwner(projectId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // ---- Entity Validation Blueprints (Pillar 2) ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'organization', 'defaultRole', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 200) &&
+        isBoundedString(data.displayName, 1, 120) &&
+        isOptionalString(data, 'organization', 150) &&
+        isOptionalString(data, 'defaultRole', 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMethodologyVersion(data) {
+      return data.keys().hasAll(['ownerId', 'versionCode', 'title', 'status', 'requireStrictGates', 'aiMaxLevel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'versionCode', 'title', 'description', 'baseVersion', 'status', 'requireStrictGates', 'aiMaxLevel', 'customNotes', 'stageOverrides', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isBoundedString(data.versionCode, 1, 40) &&
+        isBoundedString(data.title, 1, 160) &&
+        isOptionalString(data, 'description', 1000) &&
+        isOptionalString(data, 'baseVersion', 40) &&
+        data.status in ['draft', 'active', 'archived'] &&
+        data.requireStrictGates is bool &&
+        data.aiMaxLevel in ['AI-1', 'AI-2', 'AI-3'] &&
+        isOptionalString(data, 'customNotes', 3000) &&
+        isOptionalString(data, 'stageOverrides', 20000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'title', 'projectType', 'executionLevel',
+          'methodologyVersionId', 'currentStageNumber', 'status',
+          'budgetBaseline', 'actualCost', 'plannedValue', 'earnedValue',
+          'progressPercent', 'completedActivityCount', 'approvedDocCount',
+          'approvedGates', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'code', 'title', 'summary', 'projectType', 'executionLevel',
+          'methodologyVersionId', 'methodologyVersionLabel', 'currentStageNumber', 'status',
+          'problemStatement', 'sponsorName', 'projectManagerName',
+          'budgetBaseline', 'actualCost', 'plannedValue', 'earnedValue',
+          'progressPercent', 'completedActivityCount', 'approvedDocCount',
+          'approvedGates', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isBoundedString(data.code, 3, 40) &&
+        isBoundedString(data.title, 2, 200) &&
+        isOptionalString(data, 'summary', 2000) &&
+        data.projectType in ['tech', 'cultural', 'research', 'civil', 'business', 'education', 'social', 'event'] &&
+        data.executionLevel in ['lite', 'standard', 'enterprise'] &&
+        isBoundedString(data.methodologyVersionId, 1, 64) &&
+        isOptionalString(data, 'methodologyVersionLabel', 64) &&
+        data.currentStageNumber is int && data.currentStageNumber >= 1 && data.currentStageNumber <= 10 &&
+        data.status in ['idea_draft', 'active', 'on_hold', 'killed', 'completed', 'closed'] &&
+        isOptionalString(data, 'problemStatement', 4000) &&
+        isOptionalString(data, 'sponsorName', 120) &&
+        isOptionalString(data, 'projectManagerName', 120) &&
+        data.budgetBaseline is number && data.budgetBaseline >= 0 &&
+        data.actualCost is number && data.actualCost >= 0 &&
+        data.plannedValue is number && data.plannedValue >= 0 &&
+        data.earnedValue is number && data.earnedValue >= 0 &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.completedActivityCount is int && data.completedActivityCount >= 0 && data.completedActivityCount <= 500 &&
+        data.approvedDocCount is int && data.approvedDocCount >= 0 && data.approvedDocCount <= 120 &&
+        data.approvedGates is list && data.approvedGates.size() <= 10 &&
+        (data.approvedGates.size() == 0 || data.approvedGates[0] is string) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'docKey', 'documentCode', 'title',
+          'stageNumber', 'family', 'docLevel', 'version', 'status',
+          'content', 'aiGenerated', 'aiVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'docKey', 'documentCode', 'title',
+          'stageNumber', 'family', 'docLevel', 'version', 'status',
+          'ownerName', 'authorName', 'reviewerName', 'approverName',
+          'content', 'revisionNote', 'aiGenerated', 'aiVerified',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.docKey, 4, 20) &&
+        isBoundedString(data.documentCode, 4, 40) &&
+        isBoundedString(data.title, 2, 200) &&
+        data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 10 &&
+        data.family in ['research', 'design', 'project', 'control'] &&
+        data.docLevel in ['L1', 'L2', 'L3', 'L4', 'L5'] &&
+        isBoundedString(data.version, 2, 16) &&
+        data.status in ['Draft', 'Under Review', 'Approved', 'Rejected', 'Superseded', 'Archived'] &&
+        isOptionalString(data, 'ownerName', 120) &&
+        isOptionalString(data, 'authorName', 120) &&
+        isOptionalString(data, 'reviewerName', 120) &&
+        isOptionalString(data, 'approverName', 120) &&
+        isBoundedString(data.content, 0, 15000) &&
+        isOptionalString(data, 'revisionNote', 1000) &&
+        data.aiGenerated is bool &&
+        data.aiVerified is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'stageNumber', 'code', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'stageNumber', 'code', 'status', 'assignee', 'notes', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 10 &&
+        isBoundedString(data.code, 2, 20) &&
+        data.status in ['pending', 'in_progress', 'completed', 'skipped'] &&
+        isOptionalString(data, 'assignee', 120) &&
+        isOptionalString(data, 'notes', 2000) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGate(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'gateCode', 'decision', 'criteriaChecked', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'gateCode', 'decision', 'decidedBy', 'rationale', 'criteriaChecked', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        data.gateCode in ['G0', 'G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'CLOSURE'] &&
+        data.decision in ['pending', 'go', 'revise', 'hold', 'kill'] &&
+        isOptionalString(data, 'decidedBy', 120) &&
+        isOptionalString(data, 'rationale', 3000) &&
+        data.criteriaChecked is list && data.criteriaChecked.size() <= 20 &&
+        (data.criteriaChecked.size() == 0 || data.criteriaChecked[0] is string) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRisk(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'riskCode', 'description', 'category',
+          'probability', 'impact', 'score', 'status', 'residualRisk',
+          'stageNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'riskCode', 'description', 'category',
+          'probability', 'impact', 'score', 'owner', 'response',
+          'status', 'residualRisk', 'stageNumber', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.riskCode, 2, 24) &&
+        isBoundedString(data.description, 2, 1000) &&
+        isBoundedString(data.category, 1, 80) &&
+        data.probability is int && data.probability >= 1 && data.probability <= 5 &&
+        data.impact is int && data.impact >= 1 && data.impact <= 5 &&
+        data.score is int && data.score >= 1 && data.score <= 25 &&
+        isOptionalString(data, 'owner', 120) &&
+        isOptionalString(data, 'response', 1000) &&
+        data.status in ['open', 'mitigating', 'closed', 'accepted'] &&
+        data.residualRisk is int && data.residualRisk >= 1 && data.residualRisk <= 25 &&
+        data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 10 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWbsItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'wbsCode', 'title', 'durationDays',
+          'costBaseline', 'actualCost', 'progressPercent', 'isCriticalPath',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'wbsCode', 'title', 'description', 'owner',
+          'durationDays', 'predecessors', 'costBaseline', 'actualCost',
+          'progressPercent', 'deliverable', 'acceptanceCriteria',
+          'isCriticalPath', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.wbsCode, 1, 32) &&
+        isBoundedString(data.title, 2, 200) &&
+        isOptionalString(data, 'description', 1000) &&
+        isOptionalString(data, 'owner', 120) &&
+        data.durationDays is int && data.durationDays >= 0 && data.durationDays <= 3650 &&
+        isOptionalString(data, 'predecessors', 120) &&
+        data.costBaseline is number && data.costBaseline >= 0 &&
+        data.actualCost is number && data.actualCost >= 0 &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        isOptionalString(data, 'deliverable', 300) &&
+        isOptionalString(data, 'acceptanceCriteria', 500) &&
+        data.isCriticalPath is bool &&
+        data.status in ['planned', 'in_progress', 'review', 'done'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChangeRequest(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'crCode', 'title', 'justification', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'crCode', 'title', 'justification',
+          'impactScope', 'impactTime', 'impactBudget', 'impactQuality', 'impactRisk',
+          'status', 'requestedBy', 'approverName', 'decisionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.crCode, 2, 24) &&
+        isBoundedString(data.title, 2, 200) &&
+        isBoundedString(data.justification, 1, 1500) &&
+        isOptionalString(data, 'impactScope', 500) &&
+        isOptionalString(data, 'impactTime', 300) &&
+        isOptionalString(data, 'impactBudget', 300) &&
+        isOptionalString(data, 'impactQuality', 300) &&
+        isOptionalString(data, 'impactRisk', 300) &&
+        data.status in ['submitted', 'under_review', 'approved', 'rejected', 'implemented'] &&
+        isOptionalString(data, 'requestedBy', 120) &&
+        isOptionalString(data, 'approverName', 120) &&
+        isOptionalString(data, 'decisionNote', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStakeholder(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'name', 'power', 'interest', 'engagement', 'raciDefault', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'name', 'role', 'organization', 'power',
+          'interest', 'engagement', 'communicationChannel', 'raciDefault',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.name, 2, 120) &&
+        isOptionalString(data, 'role', 120) &&
+        isOptionalString(data, 'organization', 120) &&
+        data.power is int && data.power >= 1 && data.power <= 5 &&
+        data.interest is int && data.interest >= 1 && data.interest <= 5 &&
+        data.engagement in ['unaware', 'resistant', 'neutral', 'supportive', 'leading'] &&
+        isOptionalString(data, 'communicationChannel', 160) &&
+        data.raciDefault in ['R', 'A', 'C', 'I'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTraceability(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'reqCode', 'reqTitle', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'reqCode', 'reqTitle', 'objCode', 'objTitle',
+          'frCode', 'frTitle', 'wbsCode', 'delCode', 'delTitle',
+          'acCode', 'acText', 'kpiCode', 'kpiName', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.reqCode, 2, 32) &&
+        isBoundedString(data.reqTitle, 1, 300) &&
+        isOptionalString(data, 'objCode', 32) &&
+        isOptionalString(data, 'objTitle', 300) &&
+        isOptionalString(data, 'frCode', 32) &&
+        isOptionalString(data, 'frTitle', 300) &&
+        isOptionalString(data, 'wbsCode', 32) &&
+        isOptionalString(data, 'delCode', 32) &&
+        isOptionalString(data, 'delTitle', 300) &&
+        isOptionalString(data, 'acCode', 32) &&
+        isOptionalString(data, 'acText', 400) &&
+        isOptionalString(data, 'kpiCode', 32) &&
+        isOptionalString(data, 'kpiName', 200) &&
+        data.status in ['linked', 'in_progress', 'verified', 'at_risk'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKpi(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'kpiCode', 'name', 'unit', 'baseline', 'target', 'currentValue', 'level', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'kpiCode', 'name', 'definition', 'formula',
+          'unit', 'baseline', 'target', 'currentValue', 'period', 'dataSource',
+          'owner', 'level', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.kpiCode, 2, 24) &&
+        isBoundedString(data.name, 2, 200) &&
+        isOptionalString(data, 'definition', 600) &&
+        isOptionalString(data, 'formula', 300) &&
+        isBoundedString(data.unit, 1, 40) &&
+        data.baseline is number &&
+        data.target is number &&
+        data.currentValue is number &&
+        isOptionalString(data, 'period', 80) &&
+        isOptionalString(data, 'dataSource', 160) &&
+        isOptionalString(data, 'owner', 120) &&
+        data.level in ['process', 'project'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHypothesis(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'hypCode', 'statement', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'hypCode', 'statement', 'importance',
+          'testMethod', 'requiredData', 'successCriterion', 'actualResult',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.hypCode, 2, 24) &&
+        isBoundedString(data.statement, 2, 600) &&
+        isOptionalString(data, 'importance', 400) &&
+        isOptionalString(data, 'testMethod', 400) &&
+        isOptionalString(data, 'requiredData', 400) &&
+        isOptionalString(data, 'successCriterion', 400) &&
+        isOptionalString(data, 'actualResult', 600) &&
+        data.status in ['untested', 'testing', 'validated', 'invalidated'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLesson(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'code', 'stageNumber', 'description', 'recommendation', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'code', 'stageNumber', 'category', 'description', 'recommendation', 'owner', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.code, 2, 24) &&
+        data.stageNumber is int && data.stageNumber >= 1 && data.stageNumber <= 10 &&
+        isOptionalString(data, 'category', 80) &&
+        isBoundedString(data.description, 1, 1000) &&
+        isBoundedString(data.recommendation, 1, 1000) &&
+        isOptionalString(data, 'owner', 120) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'action', 'entityType', 'isAiAction', 'aiLevel', 'summary', 'humanApproved', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'projectId', 'action', 'entityType', 'entityId', 'actorName', 'isAiAction', 'aiLevel', 'summary', 'humanApproved', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.projectId) &&
+        isBoundedString(data.action, 2, 80) &&
+        isBoundedString(data.entityType, 1, 60) &&
+        isOptionalString(data, 'entityId', 80) &&
+        isOptionalString(data, 'actorName', 120) &&
+        data.isAiAction is bool &&
+        data.aiLevel in ['NONE', 'AI-1', 'AI-2', 'AI-3'] &&
+        isBoundedString(data.summary, 1, 1000) &&
+        data.humanApproved is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- Users (PII Isolated — Pillar 6) ----
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      allow create: if isVerified() && isValidId(userId) && isValidId(docId) && isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidId(docId) && isValidUserProfile(incoming()) &&
+        (isOwner(userId) || isAdmin()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'organization', 'defaultRole', 'email', 'updatedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // ---- Methodology Versions (Ch 10.4) ----
+    match /methodologyVersions/{versionId} {
+      allow get: if isValidId(versionId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(versionId) && isValidMethodologyVersion(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(versionId) && isValidMethodologyVersion(incoming()) && (
+        isAdmin() || (
+          existing().ownerId == request.auth.uid &&
+          existing().status != 'archived' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'status', 'requireStrictGates',
+            'aiMaxLevel', 'customNotes', 'stageOverrides', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isVerified() && isValidId(versionId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Projects (Master Record) ----
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(projectId) && isValidProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(projectId) && isValidProject(incoming()) && (
+        isAdmin() || (
+          existing().ownerId == request.auth.uid &&
+          existing().status != 'closed' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().methodologyVersionId == existing().methodologyVersionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Lifecycle & Metadata Update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'summary', 'projectType', 'executionLevel', 'problemStatement',
+              'sponsorName', 'projectManagerName', 'currentStageNumber', 'status',
+              'approvedGates', 'updatedAt'
+            ]) ||
+            // Action 2: Metrics & Budget Baseline Update
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'budgetBaseline', 'actualCost', 'plannedValue', 'earnedValue',
+              'progressPercent', 'completedActivityCount', 'approvedDocCount', 'updatedAt'
+            ]) ||
+            // Action 3: Combined Stage Transition + Summary Counters
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentStageNumber', 'status', 'approvedGates', 'progressPercent',
+              'completedActivityCount', 'approvedDocCount', 'updatedAt'
+            ])
+          )
+        )
+      );
+      allow delete: if isVerified() && isValidId(projectId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // ---- Subcollection: 80 Standard Documents ----
+      match /documents/{docId} {
+        allow get: if isValidId(projectId) && isValidId(docId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(docId) &&
+          isValidDocument(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(docId) &&
+          isValidDocument(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().docKey == existing().docKey &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'documentCode', 'title', 'version', 'status',
+                'ownerName', 'authorName', 'reviewerName', 'approverName',
+                'content', 'revisionNote', 'aiGenerated', 'aiVerified', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(docId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Stage Activities ----
+      match /activities/{activityId} {
+        allow get: if isValidId(projectId) && isValidId(activityId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(activityId) &&
+          isValidActivity(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(activityId) &&
+          isValidActivity(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignee', 'notes', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(activityId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Gate Decisions ----
+      match /gates/{gateId} {
+        allow get: if isValidId(projectId) && isValidId(gateId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(gateId) &&
+          isValidGate(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(gateId) &&
+          isValidGate(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().gateCode == existing().gateCode &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['decision', 'decidedBy', 'rationale', 'criteriaChecked', 'updatedAt'])
+            )
+          );
+        allow delete: if isAdmin();
+      }
+
+      // ---- Subcollection: Risk Register ----
+      match /risks/{riskId} {
+        allow get: if isValidId(projectId) && isValidId(riskId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(riskId) &&
+          isValidRisk(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(riskId) &&
+          isValidRisk(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'description', 'category', 'probability', 'impact', 'score',
+                'owner', 'response', 'status', 'residualRisk', 'stageNumber', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(riskId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: WBS & Schedule ----
+      match /wbsItems/{itemId} {
+        allow get: if isValidId(projectId) && isValidId(itemId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(itemId) &&
+          isValidWbsItem(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(itemId) &&
+          isValidWbsItem(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'wbsCode', 'title', 'description', 'owner', 'durationDays',
+                'predecessors', 'costBaseline', 'actualCost', 'progressPercent',
+                'deliverable', 'acceptanceCriteria', 'isCriticalPath', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(itemId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Change Requests ----
+      match /changeRequests/{crId} {
+        allow get: if isValidId(projectId) && isValidId(crId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(crId) &&
+          isValidChangeRequest(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(crId) &&
+          isValidChangeRequest(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'justification', 'impactScope', 'impactTime', 'impactBudget',
+                'impactQuality', 'impactRisk', 'status', 'approverName', 'decisionNote', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(crId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Stakeholders & RACI ----
+      match /stakeholders/{shId} {
+        allow get: if isValidId(projectId) && isValidId(shId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(shId) &&
+          isValidStakeholder(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(shId) &&
+          isValidStakeholder(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'role', 'organization', 'power', 'interest',
+                'engagement', 'communicationChannel', 'raciDefault', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(shId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Bidirectional Traceability ----
+      match /traceability/{nodeId} {
+        allow get: if isValidId(projectId) && isValidId(nodeId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(nodeId) &&
+          isValidTraceability(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(nodeId) &&
+          isValidTraceability(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'reqCode', 'reqTitle', 'objCode', 'objTitle', 'frCode', 'frTitle',
+                'wbsCode', 'delCode', 'delTitle', 'acCode', 'acText',
+                'kpiCode', 'kpiName', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(nodeId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: KPIs (Ch 6.3) ----
+      match /kpis/{kpiId} {
+        allow get: if isValidId(projectId) && isValidId(kpiId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(kpiId) &&
+          isValidKpi(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(kpiId) &&
+          isValidKpi(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'definition', 'formula', 'unit', 'baseline', 'target',
+                'currentValue', 'period', 'dataSource', 'owner', 'level', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(kpiId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Validation Hypotheses (Stage 3) ----
+      match /hypotheses/{hypId} {
+        allow get: if isValidId(projectId) && isValidId(hypId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(hypId) &&
+          isValidHypothesis(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerified() && isValidId(projectId) && isValidId(hypId) &&
+          isValidHypothesis(incoming()) && (
+            isAdmin() || (
+              isProjectOwner(projectId) &&
+              incoming().ownerId == existing().ownerId &&
+              incoming().projectId == existing().projectId &&
+              incoming().createdAt == existing().createdAt &&
+              incoming().updatedAt == request.time &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'statement', 'importance', 'testMethod', 'requiredData',
+                'successCriterion', 'actualResult', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(hypId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Lessons Learned (Stage 10) ----
+      match /lessons/{lessonId} {
+        allow get: if isValidId(projectId) && isValidId(lessonId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(lessonId) &&
+          isValidLesson(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(lessonId) && (isProjectOwner(projectId) || isAdmin());
+      }
+
+      // ---- Subcollection: Append-Only Audit & AI Logs ----
+      match /auditLogs/{logId} {
+        allow get: if isValidId(projectId) && isValidId(logId) && (isProjectOwner(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectOwner(projectId) || isAdmin());
+        allow create: if isVerified() && isValidId(projectId) && isValidId(logId) &&
+          isValidAuditLog(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isAdmin();
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}
